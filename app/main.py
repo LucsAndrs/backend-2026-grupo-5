@@ -46,5 +46,26 @@ app.include_router(productos_ruta.router)
 app.include_router(detalle_venta_router)
 app.include_router(pago_router)
 
+_OPERACIONES_SIN_VALIDACION_422 = (
+    ("/categorias/{id_categoria}", "get"),
+    ("/categorias/{id_categoria}", "delete"),
+    ("/productos/{id_producto}", "get"),
+    ("/productos/{id_producto}", "delete"),
+)
+
+_openapi_original = app.openapi
+
+
+def openapi() -> dict:
+    esquema = _openapi_original()
+    for ruta, metodo in _OPERACIONES_SIN_VALIDACION_422:
+        operacion = esquema.get("paths", {}).get(ruta, {}).get(metodo)
+        if operacion is not None:
+            operacion.get("responses", {}).pop("422", None)
+    return esquema
+
+
+app.openapi = openapi
+
 from .models import categoria_modelos, pago_modelos, producto_modelos, venta_modelos
 
