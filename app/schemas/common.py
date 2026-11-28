@@ -1,4 +1,4 @@
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +33,33 @@ ERROR_RESPONSES = {
     422: {"model": ErrorResponse, "description": "Validación de entrada"},
     500: {"model": ErrorResponse, "description": "Error interno del servidor"},
 }
+
+
+def respuesta_error(
+    descripcion: str,
+    code: str,
+    message: str,
+    details: list[str] | None = None,
+) -> dict[str, Any]:
+    return {
+        "model": ErrorResponse,
+        "description": descripcion,
+        "content": {
+            "application/json": {
+                "examples": {
+                    code: {
+                        "value": {
+                            "error": {
+                                "code": code,
+                                "message": message,
+                                "details": details or [],
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    }
 
 
 class PaginatedResponse(BaseModel, Generic[T]):
