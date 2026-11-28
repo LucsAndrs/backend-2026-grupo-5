@@ -1,7 +1,10 @@
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from ..excepciones import ConflictError, ResourceNotFoundError
+
 from ..domain.productos import Producto
+from ..excepciones import ConflictError, ResourceNotFoundError
+from ..models.detalle_venta_modelos import DetalleVentaBD
 from ..models.producto_modelos import ProductoBD
 
 
@@ -25,7 +28,7 @@ class ProductoRepositorio:
             raise ResourceNotFoundError("No existe un producto con el ID solicitado")
         return self._a_entidad(producto)
 
-    def actualizar(self, bd: Session, id_producto: str, entidad: Producto) -> Producto:
+    def actualizar(self, bd: Session, id_producto: str, entidad: Producto, commit: bool = True) -> Producto:
         producto = bd.query(ProductoBD).filter(ProductoBD.id_producto == id_producto).first()
         if producto is None:
             raise ResourceNotFoundError("No existe un producto con el ID solicitado")
@@ -36,15 +39,31 @@ class ProductoRepositorio:
         producto.id_categoria = entidad.id_categoria
         producto.precio = entidad.precio
         producto.fecha_actualizacion = entidad.fecha_actualizacion
-        bd.commit()
+        if commit:
+            bd.commit()
         return entidad
 
     def eliminar(self, bd: Session, id_producto: str) -> None:
         producto = bd.query(ProductoBD).filter(ProductoBD.id_producto == id_producto).first()
         if producto is None:
             raise ResourceNotFoundError("No existe un producto con el ID solicitado")
-        bd.delete(producto)
-        bd.commit()
+
+        detalle_asociado = bd.query(DetalleVentaBD.id_detalle).filter(
+            DetalleVentaBD.id_producto == id_producto
+        ).first()
+        if detalle_asociado is not None:
+            raise ConflictError(
+                "No se puede eliminar el producto porque está asociado a detalles de venta"
+            )
+
+        try:
+            bd.delete(producto)
+            bd.commit()
+        except IntegrityError:
+            bd.rollback()
+            raise ConflictError(
+                "No se puede eliminar el producto porque tiene relaciones asociadas"
+            )
 
     def contar_por_categoria(self, bd: Session, id_categoria: str) -> int:
         return bd.query(func.count(ProductoBD.id_producto)).filter(
