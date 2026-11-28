@@ -103,6 +103,7 @@ classDiagram
         +str id_venta
         +str cliente
         +date fecha_venta
+        +str numero_boleta
         +float total
         +list~DetalleVenta~ detalles
     }
@@ -167,13 +168,13 @@ pago si la venta ya tiene uno exitoso.
 - **SQLite (local):** `export DATABASE_URL="sqlite:///./minimarket.db"`.
 - **Adminer:** sistema `PostgreSQL`, servidor `db` (red Compose) o `localhost` (host), usuario/contraseña/BD según `.env`.
 
-Tablas de la migración inicial:
+El esquema incluye estas tablas.
 
 | Tabla | Contenido |
 | --- | --- |
 | `categorias` | Categorías y estado activo. |
 | `productos` | Productos, stock, precio y FK a categoría. |
-| `ventas` | Cabecera: cliente, fecha y total. |
+| `ventas` | Cabecera con cliente, fecha, número de boleta único y total. |
 | `detalles_ventas` | Líneas de venta con FK a venta y producto. |
 | `pagos` | Pagos asociados a una venta. |
 
@@ -211,6 +212,7 @@ erDiagram
         varchar id_venta PK
         varchar(90) cliente
         date fecha_venta
+        varchar(32) numero_boleta UK "NOT NULL"
         float total "Admite NULL"
     }
 
@@ -235,12 +237,12 @@ erDiagram
     }
 ```
 
-`PK` indica clave primaria y `FK` indica clave foránea. Todas las columnas
-son obligatorias salvo `ventas.total`. Las claves foráneas son obligatorias
-y quedan fuera de la clave primaria de su tabla.
+`PK` indica clave primaria, `FK` indica clave foránea y `UK` indica una
+restricción de unicidad. Todas las columnas son obligatorias salvo `ventas.total`.
+Las claves foráneas quedan fuera de la clave primaria de su tabla.
 
-`pagos.id_venta` tiene un índice no único. La base admite varios pagos por
-venta, y el servicio rechaza un nuevo pago si ya existe uno exitoso.
+La base admite varios pagos por venta. Un índice único parcial sobre
+`pagos.id_venta` permite como máximo un pago con `estado_pago = 'exitoso'` por venta.
 
 ## Migraciones y seeders
 
@@ -308,7 +310,7 @@ flowchart LR
     L -- No --> N[response_model JSON] --> A
 ```
 
-Ejemplo `POST /ventas`: el router valida con `VentaCreada` → el service verifica cantidades, stock y calcula totales → el repository descuenta stock y persiste venta + detalles → el service arma `VentaRespuesta` → el router responde `201`. Si falla una regla, el handler devuelve el sobre de error.
+En `POST /ventas`, FastAPI valida la entrada con `VentaCreada`. El servicio verifica cantidades y stock, calcula los totales y genera un `numero_boleta` único. La venta, sus detalles y el descuento de stock se guardan en una sola transacción. La API responde `201` con `VentaRespuesta`, que incluye `numero_boleta`.
 
 ## Contrato REST
 
@@ -330,23 +332,23 @@ Errores uniformes:
 
 | Método | Ruta | Body / respuesta | Códigos |
 | --- | --- | --- | --- |
-| `POST` | `/categorias/` | `CategoriaCreate` → `Categoria` | 201, 409, 422 |
+| `POST` | `/categorias/` | `CategoriaCreate` → `CategoriaResponse` | 201, 409, 422 |
 | `GET` | `/categorias/` | → `PaginatedResponse[CategoriaResponse]` | 200, 400, 422 |
 | `GET` | `/categorias/{id_categoria}` | → `CategoriaResponse` | 200, 404 |
 | `PATCH` | `/categorias/{id_categoria}` | `CategoriaPatch` → `CategoriaResponse` | 200, 404, 422 |
-| `DELETE` | `/categorias/{id_categoria}` | → sin contenido | 204, 404 |
-| `POST` | `/productos/` | `ProductoCreate` → `Producto` | 201, 404, 409, 422 |
+| `DELETE` | `/categorias/{id_categoria}` | → sin contenido | 204, 404, 409 |
+| `POST` | `/productos/` | `ProductoCreate` → `ProductoResponse` | 201, 404, 409, 422 |
 | `GET` | `/productos/` | → `PaginatedResponse[ProductoResponse]` | 200, 400, 422 |
 | `GET` | `/productos/{id_producto}` | → `ProductoResponse` | 200, 404 |
 | `PATCH` | `/productos/{id_producto}` | `ProductoPatch` → `ProductoResponse` | 200, 404, 422 |
-| `DELETE` | `/productos/{id_producto}` | → sin contenido | 204, 404 |
+| `DELETE` | `/productos/{id_producto}` | → sin contenido | 204, 404, 409 |
 | `POST` | `/ventas` | `VentaCreada` → `VentaRespuesta` | 201, 400, 404, 422 |
 | `GET` | `/ventas` | → `PaginatedResponse[VentaRespuesta]` | 200, 400, 422 |
 | `GET` | `/ventas/{id_venta}` | → `VentaRespuesta` | 200, 404 |
-| `GET` | `/ventas/{id_venta}/boleta` | → JSON libre | 200, 404 |
+| `GET` | `/ventas/{id_venta}/boleta` | → `BoletaResponse` | 200, 404 |
 | `DELETE` | `/ventas/{id_venta}` | → sin contenido | 204, 404, 409 |
-| `GET` | `/ventas/{id_venta}/detalles` | → `list[DetalleVenta]` | 200 |
-| `GET` | `/ventas/{id_venta}/detalles/{id_detalle}` | → `DetalleVenta` | 200, 404 |
+| `GET` | `/ventas/{id_venta}/detalles` | → `list[DetalleVentaConsulta]` | 200 |
+| `GET` | `/ventas/{id_venta}/detalles/{id_detalle}` | → `DetalleVentaConsulta` | 200, 404 |
 | `POST` | `/pagos` | `CrearPago` → `PagoRespuesta` | 201, 400, 404, 409, 422 |
 | `GET` | `/pagos` | → `list[PagoRespuesta]` | 200 |
 | `GET` | `/pagos/{id_pago}` | → `PagoRespuesta` | 200, 404, 422 |
@@ -368,6 +370,8 @@ Bodies principales:
 ```
 
 Listados: `pagina` (≥1, default 1), `limite` (1–100, default 20), `direccion` (`asc`/`desc`). Categorías: `activa`, `nombre`, `ordenar_por` (default `nombre_categoria`). Productos: `id_categoria`, `nombre`, `ordenar_por` (default `nombre_producto`). Ventas: `cliente`, `ordenar_por` (`cliente`/`total`/`fecha_venta`).
+
+Los endpoints `DELETE` devuelven `409 CONFLICT` si la categoría tiene productos asociados o si el producto figura en detalles de venta.
 
 Reglas: cantidad > 0, stock suficiente y acumulado, stock se descuenta al vender y se repone al eliminar, venta pagada no se elimina (409); el pago requiere una venta existente (404) y un monto igual al total (400, `BUSINESS_RULE_VIOLATION`). Solo se permite un pago exitoso por venta: un segundo intento devuelve 409 (`CONFLICT`), y un índice único parcial en `pagos(id_venta)` donde `estado_pago = 'exitoso'` lo garantiza también ante solicitudes simultáneas en SQLite y PostgreSQL.
 
@@ -400,11 +404,14 @@ bash tests/ejecutar_pruebas.sh
 npx --yes httpyac send tests/pruebas.http --all --no-color --var baseUrl=http://localhost:8001
 ```
 
-No hay suite de `pytest` todavía; si se agrega, se sugiere `TestClient` y sobreescribir `obtener_bd` con SQLite en memoria.
+Las pruebas de integración de categorías y productos usan `pytest`, `TestClient` y SQLite en memoria. Se ejecutan con el siguiente comando.
+
+```powershell
+uv run --with pytest --with httpx python -m pytest tests/test_modulo_categorias_productos.py
+```
 
 ## Notas
 
 - Sin autenticación ni CORS.
-- `POST /categorias/` y `POST /productos/` devuelven la entidad de dominio, no el schema `*Response`.
 - Categorías/productos usan barra final; ventas/pagos no.
 - En Docker la API se publica en `8001` (el contenedor escucha en `8000`).
