@@ -23,6 +23,20 @@
 
 # baseUrl se define con --var o con tests/http-client.env.json.
 @sufijo = {{$timestamp}}
+# Autenticación requerida: el runner configura ADMIN_EMAIL/ADMIN_PASSWORD.
+# @name loginPruebas
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "password": "{{adminPassword}}"
+}
+
+?? status == 200
+?? js client.global.set("tokenAcceso", response.parsedBody.access_token)
+
+###
 
 ###############################################################################
 # CASO 1 — CRUD de categoría
@@ -32,6 +46,7 @@
 
 # @name crearCategoriaCrud
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -49,6 +64,7 @@ Content-Type: application/json
 # @name obtenerCategoriaCrud
 # @ref crearCategoriaCrud
 GET {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? body id_categoria exists
@@ -59,6 +75,7 @@ GET {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
 # @name actualizarCategoriaCrud
 # @ref crearCategoriaCrud
 PATCH {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -75,6 +92,7 @@ Content-Type: application/json
 # @name eliminarCategoriaCrud
 # @ref crearCategoriaCrud
 DELETE {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -83,6 +101,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
 # @name obtenerCategoriaEliminada
 # @ref crearCategoriaCrud
 GET {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 404
 ?? js response.parsedBody.error.code == RESOURCE_NOT_FOUND
@@ -95,6 +114,7 @@ GET {{baseUrl}}/categorias/{{crearCategoriaCrud.id_categoria}}
 
 # @name crearCategoriaProducto
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -110,6 +130,7 @@ Content-Type: application/json
 # @name crearProductoCrud
 # @ref crearCategoriaProducto
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -130,6 +151,7 @@ Content-Type: application/json
 # @name obtenerProductoCrud
 # @ref crearProductoCrud
 GET {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? body stock == 10
@@ -140,6 +162,7 @@ GET {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
 # @name actualizarProductoCrud
 # @ref crearProductoCrud
 PATCH {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -154,6 +177,7 @@ Content-Type: application/json
 # @name eliminarProductoCrud
 # @ref crearProductoCrud
 DELETE {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -162,6 +186,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
 # @name obtenerProductoEliminado
 # @ref crearProductoCrud
 GET {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 404
 ?? js response.parsedBody.error.code == RESOURCE_NOT_FOUND
@@ -171,6 +196,7 @@ GET {{baseUrl}}/productos/{{crearProductoCrud.id_producto}}
 # @name eliminarCategoriaProducto
 # @ref crearCategoriaProducto
 DELETE {{baseUrl}}/categorias/{{crearCategoriaProducto.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -182,6 +208,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaProducto.id_categoria}}
 
 # @name productoInvalido
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {}
@@ -198,6 +225,7 @@ Content-Type: application/json
 
 # @name categoriaInexistente
 GET {{baseUrl}}/categorias/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 404
 ?? js response.parsedBody.error.code == RESOURCE_NOT_FOUND
@@ -210,6 +238,7 @@ GET {{baseUrl}}/categorias/00000000-0000-0000-0000-000000000000
 
 # @name crearCategoriaStock
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -225,6 +254,7 @@ Content-Type: application/json
 # @name crearProductoStock
 # @ref crearCategoriaStock
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -243,6 +273,7 @@ Content-Type: application/json
 # @name ventaSinStock
 # @ref crearProductoStock
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -263,6 +294,7 @@ Content-Type: application/json
 # @name limpiarProductoStock
 # @ref crearProductoStock
 DELETE {{baseUrl}}/productos/{{crearProductoStock.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -271,6 +303,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoStock.id_producto}}
 # @name limpiarCategoriaStock
 # @ref crearCategoriaStock
 DELETE {{baseUrl}}/categorias/{{crearCategoriaStock.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -283,6 +316,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaStock.id_categoria}}
 
 # @name crearCategoriaFiltro
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -298,6 +332,7 @@ Content-Type: application/json
 # @name crearProductoFiltroA
 # @ref crearCategoriaFiltro
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -316,6 +351,7 @@ Content-Type: application/json
 # @name crearProductoFiltroB
 # @ref crearCategoriaFiltro
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -334,6 +370,7 @@ Content-Type: application/json
 # @name crearProductoFiltroC
 # @ref crearCategoriaFiltro
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -354,6 +391,7 @@ Content-Type: application/json
 # @ref crearProductoFiltroB
 # @ref crearProductoFiltroC
 GET {{baseUrl}}/productos/?nombre=Filtro-{{sufijo}}&ordenar_por=precio&direccion=desc&pagina=1&limite=2
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.total == 3
@@ -371,6 +409,7 @@ GET {{baseUrl}}/productos/?nombre=Filtro-{{sufijo}}&ordenar_por=precio&direccion
 # @ref crearProductoFiltroB
 # @ref crearProductoFiltroC
 GET {{baseUrl}}/productos/?nombre=Filtro-{{sufijo}}&ordenar_por=precio&direccion=desc&pagina=2&limite=2
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.total == 3
@@ -383,6 +422,7 @@ GET {{baseUrl}}/productos/?nombre=Filtro-{{sufijo}}&ordenar_por=precio&direccion
 # @name limpiarProductoFiltroA
 # @ref crearProductoFiltroA
 DELETE {{baseUrl}}/productos/{{crearProductoFiltroA.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -391,6 +431,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoFiltroA.id_producto}}
 # @name limpiarProductoFiltroB
 # @ref crearProductoFiltroB
 DELETE {{baseUrl}}/productos/{{crearProductoFiltroB.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -399,6 +440,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoFiltroB.id_producto}}
 # @name limpiarProductoFiltroC
 # @ref crearProductoFiltroC
 DELETE {{baseUrl}}/productos/{{crearProductoFiltroC.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -407,6 +449,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoFiltroC.id_producto}}
 # @name limpiarCategoriaFiltro
 # @ref crearCategoriaFiltro
 DELETE {{baseUrl}}/categorias/{{crearCategoriaFiltro.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -419,6 +462,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaFiltro.id_categoria}}
 
 # @name crearCategoriaPersistencia
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -434,6 +478,7 @@ Content-Type: application/json
 # @name crearProductoPersistencia
 # @ref crearCategoriaPersistencia
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -452,6 +497,7 @@ Content-Type: application/json
 # @name crearVentaPersistencia
 # @ref crearProductoPersistencia
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -474,6 +520,7 @@ Content-Type: application/json
 # @name leerVentaPersistida
 # @ref crearVentaPersistencia
 GET {{baseUrl}}/ventas/{{crearVentaPersistencia.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.id_venta exists
@@ -486,6 +533,7 @@ GET {{baseUrl}}/ventas/{{crearVentaPersistencia.id_venta}}
 # @name boletaVentaPersistida
 # @ref crearVentaPersistencia
 GET {{baseUrl}}/ventas/{{crearVentaPersistencia.id_venta}}/boleta
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.total == 2000
@@ -536,6 +584,7 @@ GET {{baseUrl}}/ventas/00000000-0000-4000-8000-000000000000/detalles
 # @name limpiarVentaPersistencia
 # @ref crearVentaPersistencia
 DELETE {{baseUrl}}/ventas/{{crearVentaPersistencia.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -544,6 +593,7 @@ DELETE {{baseUrl}}/ventas/{{crearVentaPersistencia.id_venta}}
 # @name limpiarProductoPersistencia
 # @ref crearProductoPersistencia
 DELETE {{baseUrl}}/productos/{{crearProductoPersistencia.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -552,6 +602,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoPersistencia.id_producto}}
 # @name limpiarCategoriaPersistencia
 # @ref crearCategoriaPersistencia
 DELETE {{baseUrl}}/categorias/{{crearCategoriaPersistencia.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -567,6 +618,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaPersistencia.id_categoria}}
 
 # @name crearCategoriaPago
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -582,6 +634,7 @@ Content-Type: application/json
 # @name crearProductoPago
 # @ref crearCategoriaPago
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -600,6 +653,7 @@ Content-Type: application/json
 # @name crearVentaPago
 # @ref crearProductoPago
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -620,6 +674,7 @@ Content-Type: application/json
 # @name pagoMontoIncorrecto
 # @ref crearVentaPago
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -636,6 +691,7 @@ Content-Type: application/json
 # @name pagoCorrecto
 # @ref crearVentaPago
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -654,6 +710,7 @@ Content-Type: application/json
 # @name pagoDuplicado
 # @ref crearVentaPago
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -670,6 +727,7 @@ Content-Type: application/json
 # @name obtenerPagoCreado
 # @ref pagoCorrecto
 GET {{baseUrl}}/pagos/{{pagoCorrecto.id_pago}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.id_pago exists
@@ -681,6 +739,7 @@ GET {{baseUrl}}/pagos/{{pagoCorrecto.id_pago}}
 # @ref crearVentaPago
 # @ref pagoCorrecto
 GET {{baseUrl}}/ventas/{{crearVentaPago.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.pago.id_pago exists
@@ -692,6 +751,7 @@ GET {{baseUrl}}/ventas/{{crearVentaPago.id_venta}}
 # @ref crearVentaPago
 # @ref pagoCorrecto
 DELETE {{baseUrl}}/ventas/{{crearVentaPago.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 409
 ?? js response.parsedBody.error.code == CONFLICT
@@ -700,6 +760,7 @@ DELETE {{baseUrl}}/ventas/{{crearVentaPago.id_venta}}
 
 # @name crearCategoriaBoleta
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -715,6 +776,7 @@ Content-Type: application/json
 # @name crearProductoBoleta
 # @ref crearCategoriaBoleta
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -733,6 +795,7 @@ Content-Type: application/json
 # @name crearVentaBoletaA
 # @ref crearProductoBoleta
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -754,6 +817,7 @@ Content-Type: application/json
 # @name crearVentaBoletaB
 # @ref crearProductoBoleta
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -776,6 +840,7 @@ Content-Type: application/json
 # @name boletaNumeroUnico
 # @ref crearVentaBoletaA
 GET {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}/boleta
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? body numero_boleta == {{crearVentaBoletaA.numero_boleta}}
@@ -786,6 +851,7 @@ GET {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}/boleta
 # @name ventaConNumeroBoleta
 # @ref crearVentaBoletaA
 GET {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? body numero_boleta == {{crearVentaBoletaA.numero_boleta}}
@@ -795,6 +861,7 @@ GET {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}
 # @name detallesVentaBoleta
 # @ref crearVentaBoletaA
 GET {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}/detalles
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.length == 1
@@ -807,6 +874,7 @@ GET {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}/detalles
 # @ref crearVentaBoletaA
 # @ref crearVentaBoletaB
 GET {{baseUrl}}/ventas?cliente=BoletaA{{sufijo}}&ordenar_por=total&direccion=desc&pagina=1&limite=1
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.total == 2
@@ -818,6 +886,7 @@ GET {{baseUrl}}/ventas?cliente=BoletaA{{sufijo}}&ordenar_por=total&direccion=des
 # @name limpiarVentaBoletaA
 # @ref crearVentaBoletaA
 DELETE {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -826,6 +895,7 @@ DELETE {{baseUrl}}/ventas/{{crearVentaBoletaA.id_venta}}
 # @name limpiarVentaBoletaB
 # @ref crearVentaBoletaB
 DELETE {{baseUrl}}/ventas/{{crearVentaBoletaB.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -834,6 +904,7 @@ DELETE {{baseUrl}}/ventas/{{crearVentaBoletaB.id_venta}}
 # @name limpiarProductoBoleta
 # @ref crearProductoBoleta
 DELETE {{baseUrl}}/productos/{{crearProductoBoleta.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -842,6 +913,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoBoleta.id_producto}}
 # @name limpiarCategoriaBoleta
 # @ref crearCategoriaBoleta
 DELETE {{baseUrl}}/categorias/{{crearCategoriaBoleta.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -849,6 +921,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaBoleta.id_categoria}}
 
 # @name crearCategoriaCantidadInvalida
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -864,6 +937,7 @@ Content-Type: application/json
 # @name crearProductoCantidadInvalida
 # @ref crearCategoriaCantidadInvalida
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -882,6 +956,7 @@ Content-Type: application/json
 # @name ventaCantidadCero
 # @ref crearProductoCantidadInvalida
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -902,6 +977,7 @@ Content-Type: application/json
 # @name ventaClienteVacio
 # @ref crearProductoCantidadInvalida
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -922,6 +998,7 @@ Content-Type: application/json
 
 # @name ventaDetallesVacios
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -938,6 +1015,7 @@ Content-Type: application/json
 # @name stockTrasCantidadInvalida
 # @ref crearProductoCantidadInvalida
 GET {{baseUrl}}/productos/{{crearProductoCantidadInvalida.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.stock == 5
@@ -947,6 +1025,7 @@ GET {{baseUrl}}/productos/{{crearProductoCantidadInvalida.id_producto}}
 # @name limpiarProductoCantidadInvalida
 # @ref crearProductoCantidadInvalida
 DELETE {{baseUrl}}/productos/{{crearProductoCantidadInvalida.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -955,6 +1034,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoCantidadInvalida.id_producto}}
 # @name limpiarCategoriaCantidadInvalida
 # @ref crearCategoriaCantidadInvalida
 DELETE {{baseUrl}}/categorias/{{crearCategoriaCantidadInvalida.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -962,6 +1042,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaCantidadInvalida.id_categoria}}
 
 # @name ventaProductoInexistente
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -981,6 +1062,7 @@ Content-Type: application/json
 
 # @name crearCategoriaRepetido
 POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -996,6 +1078,7 @@ Content-Type: application/json
 # @name crearProductoRepetido
 # @ref crearCategoriaRepetido
 POST {{baseUrl}}/productos/
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1014,6 +1097,7 @@ Content-Type: application/json
 # @name ventaProductoRepetidoExcede
 # @ref crearProductoRepetido
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1038,6 +1122,7 @@ Content-Type: application/json
 # @name ventaFalloParcialSinStock
 # @ref crearProductoRepetido
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1062,6 +1147,7 @@ Content-Type: application/json
 # @name stockTrasFalloParcial
 # @ref crearProductoRepetido
 GET {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.stock == 5
@@ -1071,6 +1157,7 @@ GET {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
 # @name ventaProductoRepetidoValido
 # @ref crearProductoRepetido
 POST {{baseUrl}}/ventas
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1096,6 +1183,7 @@ Content-Type: application/json
 # @name stockTrasVentaRepetida
 # @ref crearProductoRepetido
 GET {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.stock == 2
@@ -1105,6 +1193,7 @@ GET {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
 # @name eliminarVentaRepetida
 # @ref ventaProductoRepetidoValido
 DELETE {{baseUrl}}/ventas/{{ventaProductoRepetidoValido.id_venta}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -1113,6 +1202,7 @@ DELETE {{baseUrl}}/ventas/{{ventaProductoRepetidoValido.id_venta}}
 # @name stockRestauradoTrasEliminar
 # @ref crearProductoRepetido
 GET {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.stock == 5
@@ -1122,6 +1212,7 @@ GET {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
 # @name limpiarProductoRepetido
 # @ref crearProductoRepetido
 DELETE {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -1130,6 +1221,7 @@ DELETE {{baseUrl}}/productos/{{crearProductoRepetido.id_producto}}
 # @name limpiarCategoriaRepetido
 # @ref crearCategoriaRepetido
 DELETE {{baseUrl}}/categorias/{{crearCategoriaRepetido.id_categoria}}
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 204
 
@@ -1143,6 +1235,7 @@ DELETE {{baseUrl}}/categorias/{{crearCategoriaRepetido.id_categoria}}
 
 # @name pagoVentaInexistente
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1159,6 +1252,7 @@ Content-Type: application/json
 # @name pagoMontoNegativo
 # @ref crearVentaPago
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1176,6 +1270,7 @@ Content-Type: application/json
 # @name pagoMetodoInvalido
 # @ref crearVentaPago
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1192,6 +1287,7 @@ Content-Type: application/json
 
 # @name pagoIdVentaVacio
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 Content-Type: application/json
 
 {
@@ -1207,6 +1303,7 @@ Content-Type: application/json
 
 # @name listarPagos
 GET {{baseUrl}}/pagos
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 200
 ?? js response.parsedBody.length > 0
@@ -1216,6 +1313,7 @@ GET {{baseUrl}}/pagos
 
 # @name pagoInexistente
 GET {{baseUrl}}/pagos/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{tokenAcceso}}
 
 ?? status == 404
 ?? js response.parsedBody.error.code == RESOURCE_NOT_FOUND

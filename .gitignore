@@ -9,3 +9,13 @@ env/
 .venv/
 minimarket.db
 *.db
+
+# Secretos y evidencias locales de pruebas
+.env.*
+!.env.example
+*.secret
+*.pem
+*.key
+secrets/
+.secrets/
+tests/evidencia/

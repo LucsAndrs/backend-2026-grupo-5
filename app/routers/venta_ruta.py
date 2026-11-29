@@ -13,8 +13,13 @@ from app.schemas.venta_esquemas import (
 from app.schemas.common import PaginatedResponse
 from app.services.venta_servicio import venta_servicio
 from app.base_datos import obtener_bd
+from app.dependencias_autenticacion import usuario_actual
 
-router = APIRouter(prefix="/ventas", tags=["Ventas"])
+router = APIRouter(
+    prefix="/ventas",
+    tags=["Ventas"],
+    dependencies=[Depends(usuario_actual)],
+)
 
 VENTAS_PAGINADAS_EJEMPLO = {
     "items": [VENTA_RESPONSE_EJEMPLO],

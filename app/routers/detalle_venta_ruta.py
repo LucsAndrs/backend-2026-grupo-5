@@ -4,11 +4,16 @@ from fastapi import APIRouter, Depends, Path
 from sqlalchemy.orm import Session
 
 from app.base_datos import obtener_bd
+from app.dependencias_autenticacion import usuario_actual
 from app.schemas.common import ErrorResponse
 from app.schemas.detalle_venta_esquema import DetalleVentaConsulta
 from app.services.detalle_venta_servicio import DetalleVentaServicio
 
-router = APIRouter(prefix="/ventas", tags=["Detalles de Venta"])
+router = APIRouter(
+    prefix="/ventas",
+    tags=["Detalles de Venta"],
+    dependencies=[Depends(usuario_actual)],
+)
 service = DetalleVentaServicio()
 
 EJEMPLO_DETALLE = {

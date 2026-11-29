@@ -1,6 +1,6 @@
 # Minimarket API — Backend 2026 Grupo 5
 
-API REST de un minimarket (categorías, productos, ventas, detalles y pagos) con **FastAPI**, **SQLAlchemy**, **Alembic** y **PostgreSQL**, organizada por capas.
+API REST de un minimarket (categorías, productos, ventas, detalles y pagos) con **FastAPI**, **SQLAlchemy**, **Alembic** y **PostgreSQL**, organizada por capas e protegida con **JWT (access tokens) + refresh tokens opacos en cookie**.
 
 - Swagger: `http://localhost:8001/docs` · OpenAPI: `http://localhost:8001/openapi.json`
 - Adminer: `http://localhost:8080` · PostgreSQL: `localhost:5432`
@@ -42,9 +42,13 @@ Requisitos: Python 3.14 y uv.
 ```bash
 uv sync
 export DATABASE_URL="sqlite:///./minimarket.db"   # o PostgreSQL, ver abajo
+export JWT_SECRET="$(openssl rand -hex 32)"       # obligatorio, mínimo 32 caracteres
+export COOKIE_SECURE=false                        # solo en local sin HTTPS
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
+
+Para crear el administrador inicial configura además `ADMIN_EMAIL` y `ADMIN_PASSWORD` (mínimo 12 caracteres) antes de iniciar. Si no se configuran, no se crea ningún admin automáticamente.
 
 > El proyecto no carga `.env` automáticamente fuera de Docker Compose; exporta las variables en tu shell.
 
@@ -63,6 +67,14 @@ uv run uvicorn app.main:app --reload
 POSTGRES_USER=usuariouno
 POSTGRES_PASSWORD=secreto4321
 POSTGRES_DB=backend_database
+DATABASE_URL=postgresql+psycopg://usuariouno:secreto4321@localhost:5432/backend_database
+JWT_SECRET=                       # openssl rand -hex 32
+ACCESS_TOKEN_MINUTOS=15
+REFRESH_TOKEN_DIAS=7
+COOKIE_SECURE=true                # false solo en desarrollo sin TLS
+CORS_ORIGINS=http://localhost:5173
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
 ```
 
 | Variable | Descripción |
@@ -71,8 +83,57 @@ POSTGRES_DB=backend_database
 | `POSTGRES_PASSWORD` | Contraseña del usuario. |
 | `POSTGRES_DB` | Nombre de la base de datos. |
 | `DATABASE_URL` | Conexión SQLAlchemy. Compose la construye como `postgresql+psycopg://USER:PASS@db:5432/DB`. |
+| `JWT_SECRET` | Secreto HS256. **Sin valor por defecto**: la app no arranca si falta o tiene menos de 32 caracteres. |
+| `ACCESS_TOKEN_MINUTOS` | Vigencia del access token (default `15`). |
+| `REFRESH_TOKEN_DIAS` | Vigencia del refresh token (default `7`). |
+| `COOKIE_SECURE` | Si `true`, la cookie refresh solo viaja por HTTPS. Usar `false` únicamente en local. |
+| `CORS_ORIGINS` | Orígenes permitidos separados por coma. No se admite `*` con credenciales. |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Admin inicial idempotente. Se crea solo si el email no existe; nunca eleva una cuenta normal. |
 
-Notas: sin `DATABASE_URL`, `app.base_datos` usa `sqlite:///./minimarket.db`; Alembic sí requiere `DATABASE_URL`; `.env` está en `.gitignore`.
+Notas: sin `DATABASE_URL`, `app.base_datos` usa `sqlite:///./minimarket.db`; Alembic sí requiere `DATABASE_URL`. `.env` y `.env.*` están en `.gitignore`, excepto `.env.example`. Nunca publiques `JWT_SECRET`, `ADMIN_PASSWORD` ni contraseñas en el repositorio.
+
+### Autenticación y autorización
+
+- Las cuentas creadas con `/auth/registro` quedan **inactivas**; un admin debe activarlas con `POST /usuarios/{id_usuario}/activar`.
+- Los endpoints de negocio (`/categorias`, `/productos`, `/ventas`, `/pagos`) requieren `Authorization: Bearer <access_token>` y una cuenta activa.
+- La administración de cuentas (`/usuarios`) requiere `es_admin=true`. Un admin no puede desactivarse a sí mismo.
+- Contraseñas: Argon2id vía `pwdlib`; DTOs con `SecretStr`, mínimo 12 caracteres y `extra="forbid"`. Nunca se devuelven ni se registran en logs.
+- Lockout: 5 fallos consecutivos bloquean 15 minutos (UTC). Un login exitoso reinicia el contador. Para emails inexistentes se verifica contra un hash Argon2id ficticio, de modo que el error no revela si el email existe.
+- Access token JWT HS256 con claims `sub`, `type=access`, `ver`, `iat`, `exp`, `jti`. El dependency verifica `activo` y que `ver` coincida con `token_version`; al desactivar o hacer logout global se incrementa `ver` y los tokens antiguos dejan de servir (401).
+- Refresh token opaco (`secrets.token_urlsafe(32)`); solo se guarda SHA-256. Cookie `HttpOnly; SameSite=Strict; Path=/auth; Max-Age` y `Secure` según `COOKIE_SECURE`. La rotación es atómica; reutilizar un token revocado revoca toda su familia.
+- Errores con envelope uniforme `{"error": {"code", "message", "details"}}`. Las respuestas 401 incluyen `WWW-Authenticate: Bearer`.
+- Swagger muestra el esquema `BearerAuth`; el botón **Authorize** permite enviar el access token sin cambiar el sobre de errores.
+- Las operaciones que consumen la cookie refresh (`/auth/refresh`, `/auth/logout` y `/auth/logout-todos`) validan el encabezado `Origin` contra `CORS_ORIGINS` cuando el cliente lo envía.
+
+| Endpoint | Método | Descripción |
+| --- | --- | --- |
+| `/auth/registro` | POST | Crea cuenta inactiva con `{email, password}`. |
+| `/auth/login` | POST | Devuelve `access_token`, `token_type` y `expires_in`; establece la cookie refresh. |
+| `/auth/me` | GET | Datos del usuario autenticado. |
+| `/auth/refresh` | POST | Rota la cookie refresh y devuelve un nuevo access token. |
+| `/auth/logout` | POST | Revoca la familia de la sesión actual y borra la cookie. |
+| `/auth/logout-todos` | POST | Revoca todos los refresh y aumenta `token_version`. |
+| `/usuarios` | GET | Lista usuarios (solo admin). |
+| `/usuarios/{id}/activar` | POST | Activa una cuenta (solo admin). |
+| `/usuarios/{id}/desactivar` | POST | Desactiva una cuenta y cierra sus sesiones (solo admin). |
+
+Ejemplo:
+
+```bash
+curl -X POST http://localhost:8001/auth/registro \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"usuario@ejemplo.cl","password":"ContrasenaSegura123!"}'
+
+curl -c cookies.txt -X POST http://localhost:8001/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"usuario@ejemplo.cl","password":"ContrasenaSegura123!"}'
+
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:8001/auth/refresh
+
+curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8001/auth/me
+```
+
+Códigos: `401` credenciales/token inválidos, `403` cuenta inactiva/no admin/lockout, `404` usuario inexistente, `409` email duplicado, `422` DTO inválido. En producción usa HTTPS: con `COOKIE_SECURE=true` la cookie refresh no se envía por HTTP.
 
 ## Diagrama de clases del dominio
 
@@ -177,6 +238,8 @@ El esquema incluye estas tablas.
 | `ventas` | Cabecera con cliente, fecha, número de boleta único y total. |
 | `detalles_ventas` | Líneas de venta con FK a venta y producto. |
 | `pagos` | Pagos asociados a una venta. |
+| `usuarios` | Email único, hash Argon2id, `activo`, `es_admin`, `token_version`, intentos y bloqueo. |
+| `refresh_tokens` | Hash SHA-256 del token, familia, expiración y revocación; FK a `usuarios`. |
 
 ### Diagrama entidad-relación
 
@@ -389,21 +452,38 @@ PY
 
 ## Ejecución de pruebas
 
-Hay una colección `.http` con 9 casos: CRUD, validación inválida, recurso inexistente, regla de negocio, filtro/orden/paginación, persistencia, reglas de pago y validaciones adicionales de pago. El script además ejecuta una verificación de pagos simultáneos.
+Hay una colección `.http` con 9 casos de negocio más el login de autenticación: CRUD, validación inválida, recurso inexistente, regla de negocio, filtro/orden/paginación, persistencia, reglas de pago y validaciones adicionales de pago. El script además ejecuta una verificación de pagos simultáneos. Todas las peticiones de negocio envían `Authorization: Bearer {{tokenAcceso}}`, obtenido con las variables `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
 
 - Colección: `tests/pruebas.http`
 - Verificación de concurrencia: `tests/verificar_concurrencia_pagos.py`
 - Evidencia y explicación del aislamiento: `tests/EVIDENCIA.md`
 - Ejecución automatizada sobre SQLite temporal: `tests/ejecutar_pruebas.sh`
+- Suite `pytest`: `tests/test_autenticacion.py` (rotación, expiración, reutilización, logout, secuencial de perdedores, reglas admin, bootstrap/CORS) y `tests/test_persistencia_autenticacion.py`.
+- Concurrencia real: `tests/test_concurrencia_refresh.py` usa hilos, sesiones independientes, barreras en el punto crítico y un esquema PostgreSQL único por ejecución; se omite si no hay `TEST_POSTGRES_URL`. SQLite no demuestra el bloqueo de filas de PostgreSQL, por eso la prueba secuencial de `test_autenticacion.py` no se presenta como prueba concurrente.
 
 ```bash
+# Suite pytest (SQLite en memoria, sin tocar la BD de desarrollo)
+uv run pytest -q
+
+# Concurrencia real de refresh tokens (PostgreSQL desechable)
+TEST_POSTGRES_URL=postgresql+psycopg://user:pass@localhost:5432/bd_desechable \
+  uv run pytest tests/test_concurrencia_refresh.py -q
+
 # Base temporal aislada (requiere uv, curl y Node/npx)
 bash tests/ejecutar_pruebas.sh
 
 # O contra una API ya levantada
-npx --yes httpyac send tests/pruebas.http --all --no-color --var baseUrl=http://localhost:8001
+npx --yes httpyac send tests/pruebas.http --all --no-color \
+  --var baseUrl=http://localhost:8001 \
+  --var adminEmail="$ADMIN_EMAIL" --var adminPassword="$ADMIN_PASSWORD"
 ```
 
+## Notas
+
+- Autenticación JWT + refresh rotatorio y CORS por lista blanca (ver secciones anteriores).
+- No se implementó verificación de email, recuperación de contraseña, MFA ni rate limiting por IP: se recomienda añadirlos antes de exponer la API a Internet.
+- `POST /categorias/` y `POST /productos/` devuelven la entidad de dominio, no el schema `*Response`.
+=======
 Las pruebas de integración de categorías y productos usan `pytest`, `TestClient` y SQLite en memoria. Se ejecutan con el siguiente comando.
 
 ```powershell

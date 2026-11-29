@@ -1,5 +1,6 @@
 import os
 import uuid
+from contextlib import contextmanager
 from datetime import date
 
 import pytest
@@ -12,6 +13,8 @@ from sqlalchemy.pool import StaticPool
 os.environ["DATABASE_URL"] = "sqlite://"
 
 from app.base_datos import Base, obtener_bd  # noqa: E402
+from app.dependencias_autenticacion import usuario_actual  # noqa: E402
+from app.domain.usuario import Usuario  # noqa: E402
 from app.main import app as fastapi_app  # noqa: E402
 import app.models  # noqa: E402,F401
 import app.models.categoria_modelos  # noqa: E402,F401
@@ -38,7 +41,16 @@ def cliente():
         finally:
             bd.close()
 
+    def override_usuario_actual():
+        return Usuario(
+            email="prueba@example.com",
+            password_hash="hash-de-prueba",
+            activo=True,
+            es_admin=True,
+        )
+
     fastapi_app.dependency_overrides[obtener_bd] = override_obtener_bd
+    fastapi_app.dependency_overrides[usuario_actual] = override_usuario_actual
     with TestClient(fastapi_app) as c:
         yield c
     fastapi_app.dependency_overrides.clear()

@@ -21,6 +21,8 @@ import app.models.categoria_modelos
 import app.models.detalle_venta_modelos
 import app.models.pago_modelos
 import app.models.producto_modelos
+import app.models.refresh_token_modelos
+import app.models.usuario_modelos
 import app.models.venta_modelos
 
 target_metadata = Base.metadata

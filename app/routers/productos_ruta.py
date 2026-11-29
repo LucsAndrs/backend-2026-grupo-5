@@ -15,7 +15,13 @@ from ..schemas.productos_schemas import (
 )
 from ..services.productos_servicio import CAMPOS_ORDEN, producto_service
 
-router = APIRouter(prefix="/productos", tags=["Productos"])
+from ..dependencias_autenticacion import usuario_actual
+
+router = APIRouter(
+    prefix="/productos",
+    tags=["Productos"],
+    dependencies=[Depends(usuario_actual)],
+)
 
 CAMPOS_ORDEN_DOC = ", ".join(f"`{campo}`" for campo in sorted(CAMPOS_ORDEN))
 DESCRIPCION_ORDEN = (
