@@ -23,3 +23,13 @@ class BusinessRuleError(ApiError):
 class InternalError(ApiError):
     code = "INTERNAL_ERROR"
     status_code = 500
+
+
+class UnauthorizedError(ApiError):
+    code = "UNAUTHORIZED"
+    status_code = 401
+
+
+class ForbiddenError(ApiError):
+    code = "FORBIDDEN"
+    status_code = 403

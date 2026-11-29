@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -80,28 +81,56 @@ class RefreshTokenRepositorio:
         return self._a_entidad(token_bd)
 
     def rotar(
-        self, bd: Session, token_hash_anterior: str, token_nuevo: RefreshToken
-    ) -> RefreshToken:
-        """Revoca el token anterior e inserta el nuevo en una sola transacción."""
-        anterior_bd = (
-            bd.query(RefreshTokenBD)
-            .filter(RefreshTokenBD.token_hash == token_hash_anterior)
-            .first()
-        )
-        if anterior_bd is None:
-            raise ResourceNotFoundError("No existe el refresh token solicitado")
+        self,
+        bd: Session,
+        token_hash_anterior: str,
+        token_nuevo: RefreshToken,
+        ahora: datetime | None = None,
+    ) -> RefreshToken | None:
+        """Reclama atómicamente el token anterior e inserta el nuevo.
 
-        anterior_bd.fecha_revocacion = _ahora_utc()
+        La condición ``fecha_revocacion IS NULL`` se evalúa dentro de un único
+        ``UPDATE``. En PostgreSQL (READ COMMITTED), si dos transacciones
+        concurrentes apuntan a la misma fila, la segunda espera al bloqueo de
+        la primera y vuelve a evaluar el ``WHERE`` sobre la versión ya
+        revocada: su ``rowcount`` es 0 y pierde la carrera. No hay ventana
+        entre un ``SELECT`` y un ``UPDATE`` separados.
+
+        Usuario y familia se leen de la fila recién reclamada, en la misma
+        transacción, para que el token nuevo conserve ambos valores. La
+        revocación y la inserción se confirman juntas con un solo ``commit``.
+        """
+        momento = _a_utc(ahora) if ahora is not None else _ahora_utc()
+        filas_afectadas = (
+            bd.query(RefreshTokenBD)
+            .filter(
+                RefreshTokenBD.token_hash == token_hash_anterior,
+                RefreshTokenBD.fecha_revocacion.is_(None),
+            )
+            .update(
+                {RefreshTokenBD.fecha_revocacion: momento},
+                synchronize_session=False,
+            )
+        )
+        if filas_afectadas == 0:
+            return None
+
+        anterior = bd.execute(
+            select(
+                RefreshTokenBD.id_usuario,
+                RefreshTokenBD.id_familia,
+            ).where(RefreshTokenBD.token_hash == token_hash_anterior)
+        ).one()
+
         token_bd = self._a_bd(
             token_nuevo,
-            id_usuario=anterior_bd.id_usuario,
-            id_familia=anterior_bd.id_familia,
+            id_usuario=anterior.id_usuario,
+            id_familia=anterior.id_familia,
         )
 
         try:
             bd.add(token_bd)
             bd.commit()
-            bd.refresh(anterior_bd)
             bd.refresh(token_bd)
         except IntegrityError as exc:
             bd.rollback()
@@ -109,6 +138,46 @@ class RefreshTokenRepositorio:
                 raise TokenHashDuplicadoError(MENSAJE_TOKEN_HASH_DUPLICADO) from exc
             raise
         return self._a_entidad(token_bd)
+
+    def revocar_familia_si_revocado(
+        self,
+        bd: Session,
+        id_familia: str,
+        token_hash: str,
+        ahora: datetime | None = None,
+    ) -> bool:
+        """Revoca toda la familia solo si el token ya estaba revocado.
+
+        Permite detectar reutilización de forma atómica: la comprobación y la
+        revocación ocurren en una sola actualización condicional.
+        """
+        momento = _a_utc(ahora) if ahora is not None else _ahora_utc()
+        cantidad = (
+            bd.query(RefreshTokenBD)
+            .filter(
+                RefreshTokenBD.token_hash == token_hash,
+                RefreshTokenBD.fecha_revocacion.is_not(None),
+            )
+            .update(
+                {RefreshTokenBD.fecha_revocacion: momento},
+                synchronize_session=False,
+            )
+        )
+        if cantidad == 0:
+            return False
+        (
+            bd.query(RefreshTokenBD)
+            .filter(
+                RefreshTokenBD.id_familia == id_familia,
+                RefreshTokenBD.fecha_revocacion.is_(None),
+            )
+            .update(
+                {RefreshTokenBD.fecha_revocacion: momento},
+                synchronize_session=False,
+            )
+        )
+        bd.commit()
+        return True
 
     def revocar_familia(
         self, bd: Session, id_familia: str, ahora: datetime | None = None

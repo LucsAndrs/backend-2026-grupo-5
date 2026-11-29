@@ -90,6 +90,62 @@ class UsuarioRepositorio:
             raise
         return self._a_entidad(usuario_bd)
 
+    def registrar_intento_fallido(
+        self,
+        bd: Session,
+        id_usuario: str,
+        intentos_fallidos: int,
+        bloqueado_hasta: datetime | None = None,
+    ) -> Usuario:
+        usuario_bd = (
+            bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
+        )
+        if usuario_bd is None:
+            raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
+        usuario_bd.intentos_fallidos = intentos_fallidos
+        usuario_bd.bloqueado_hasta = _a_utc(bloqueado_hasta)
+        bd.commit()
+        bd.refresh(usuario_bd)
+        return self._a_entidad(usuario_bd)
+
+    def restablecer_intentos(self, bd: Session, id_usuario: str) -> Usuario:
+        return self.registrar_intento_fallido(bd, id_usuario, 0, None)
+
+    def activar(self, bd: Session, id_usuario: str) -> Usuario:
+        usuario_bd = (
+            bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
+        )
+        if usuario_bd is None:
+            raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
+        usuario_bd.activo = True
+        usuario_bd.intentos_fallidos = 0
+        usuario_bd.bloqueado_hasta = None
+        bd.commit()
+        bd.refresh(usuario_bd)
+        return self._a_entidad(usuario_bd)
+
+    def desactivar(self, bd: Session, id_usuario: str) -> Usuario:
+        usuario_bd = (
+            bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
+        )
+        if usuario_bd is None:
+            raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
+        usuario_bd.activo = False
+        bd.commit()
+        bd.refresh(usuario_bd)
+        return self._a_entidad(usuario_bd)
+
+    def incrementar_token_version(self, bd: Session, id_usuario: str) -> Usuario:
+        usuario_bd = (
+            bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
+        )
+        if usuario_bd is None:
+            raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
+        usuario_bd.token_version = UsuarioBD.token_version + 1
+        bd.commit()
+        bd.refresh(usuario_bd)
+        return self._a_entidad(usuario_bd)
+
     @staticmethod
     def _a_bd(usuario: Usuario) -> UsuarioBD:
         return UsuarioBD(

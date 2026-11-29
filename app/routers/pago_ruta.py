@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Path
 from sqlalchemy.orm import Session
 
 from app.base_datos import obtener_bd
+from app.dependencias_autenticacion import usuario_actual
 from app.schemas.common import ErrorResponse
 from app.schemas.pago_schemas import CrearPago, PagoRespuesta
 from app.services.pago_servicio import (
@@ -11,7 +12,11 @@ from app.services.pago_servicio import (
 )
 
 
-router = APIRouter(prefix="/pagos", tags=["pagos"])
+router = APIRouter(
+    prefix="/pagos",
+    tags=["pagos"],
+    dependencies=[Depends(usuario_actual)],
+)
 
 PAGO_EJEMPLO = {
     "id_pago": "9b2c7f41-6e5d-4a3b-9f80-1c2d3e4f5a6b",

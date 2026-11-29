@@ -52,6 +52,13 @@ BASE_URL="http://127.0.0.1:${PUERTO}"
 DB="$(mktemp /tmp/minimarket_pruebas_XXXXXX.db)"
 export DATABASE_URL="sqlite:///${DB}"
 
+# La API exige JWT_SECRET; nunca se almacena en el repositorio.
+export JWT_SECRET="${JWT_SECRET:-secreto-de-prueba-con-al-menos-32-caracteres}"
+export COOKIE_SECURE="${COOKIE_SECURE:-false}"
+export CORS_ORIGINS="${CORS_ORIGINS:-}"
+export ADMIN_EMAIL="${ADMIN_EMAIL:-admin@ejemplo.cl}"
+export ADMIN_PASSWORD="${ADMIN_PASSWORD:-ContrasenaAdmin123!}"
+
 ejecutar_con_bd() {
   local modulo="$1"
   shift
@@ -92,7 +99,10 @@ if ! "$PYTHON" -c 'import sys,urllib.request; urllib.request.urlopen(sys.argv[1]
 fi
 
 set +e
-npx --yes httpyac send tests/pruebas.http --all --no-color --var baseUrl="$BASE_URL" 2>&1 | tee -a "$LOG"
+npx --yes httpyac send tests/pruebas.http --all --no-color \
+  --var baseUrl="$BASE_URL" \
+  --var adminEmail="$ADMIN_EMAIL" \
+  --var adminPassword="$ADMIN_PASSWORD" 2>&1 | tee -a "$LOG"
 ESTADO=${PIPESTATUS[0]}
 
 "$RAIZ/.venv/bin/python" tests/verificar_concurrencia_pagos.py "$BASE_URL" 2>&1 | tee -a "$LOG"

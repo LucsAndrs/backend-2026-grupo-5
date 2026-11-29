@@ -4,8 +4,13 @@ from app.domain.detalleventa import DetalleVenta
 from app.services.detalle_venta_servicio import DetalleVentaServicio
 from sqlalchemy.orm import Session
 from app.base_datos import obtener_bd
+from app.dependencias_autenticacion import usuario_actual
 
-router = APIRouter(prefix="/ventas", tags=["Detalles de Venta"])
+router = APIRouter(
+    prefix="/ventas",
+    tags=["Detalles de Venta"],
+    dependencies=[Depends(usuario_actual)],
+)
 service = DetalleVentaServicio()
 
 

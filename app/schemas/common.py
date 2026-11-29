@@ -28,6 +28,8 @@ class ErrorResponse(BaseModel):
 
 ERROR_RESPONSES = {
     400: {"model": ErrorResponse, "description": "Regla de negocio no cumplida"},
+    401: {"model": ErrorResponse, "description": "Autenticación requerida o inválida"},
+    403: {"model": ErrorResponse, "description": "Acceso denegado"},
     404: {"model": ErrorResponse, "description": "Recurso no encontrado"},
     409: {"model": ErrorResponse, "description": "Conflicto con el estado actual"},
     422: {"model": ErrorResponse, "description": "Validación de entrada"},

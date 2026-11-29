@@ -6,8 +6,13 @@ from app.schemas.venta_esquemas import BoletaResponse, VentaCreada, VentaRespues
 from app.schemas.common import PaginatedResponse
 from app.services.venta_servicio import venta_servicio
 from app.base_datos import obtener_bd
+from app.dependencias_autenticacion import usuario_actual
 
-router = APIRouter(prefix="/ventas", tags=["Ventas"])
+router = APIRouter(
+    prefix="/ventas",
+    tags=["Ventas"],
+    dependencies=[Depends(usuario_actual)],
+)
 
 @router.post("", response_model=VentaRespuesta, status_code=status.HTTP_201_CREATED,
              summary="Crear venta", description="Registra la venta, descuenta el stock y genera un numero_boleta único.")

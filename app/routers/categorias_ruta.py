@@ -15,7 +15,13 @@ from ..schemas.categorias_schemas import (
 from ..schemas.common import PaginatedResponse, respuesta_error
 from ..services.categorias_servicio import CAMPOS_ORDEN, categoria_service
 
-router = APIRouter(prefix="/categorias", tags=["Categorias"])
+from ..dependencias_autenticacion import usuario_actual
+
+router = APIRouter(
+    prefix="/categorias",
+    tags=["Categorias"],
+    dependencies=[Depends(usuario_actual)],
+)
 
 CAMPOS_ORDEN_DOC = ", ".join(f"`{campo}`" for campo in sorted(CAMPOS_ORDEN))
 DESCRIPCION_ORDEN = (

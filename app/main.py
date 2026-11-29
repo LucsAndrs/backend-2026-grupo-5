@@ -1,17 +1,42 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .excepciones import ApiError
+from .base_datos import SesionLocal
+from .bootstrap_admin import bootstrap_admin
+from .configuracion_autenticacion import ConfiguracionAuth
+from .dependencias_autenticacion import configuracion_auth
+from .excepciones import ApiError, UnauthorizedError
 from .routers import categorias_ruta, productos_ruta, venta_ruta
 from .routers.pago_ruta import router as pago_router
 from .routers.detalle_venta_ruta import router as detalle_venta_router
+from .routers.auth_ruta import router as auth_router
+from .routers.usuarios_ruta import router as usuarios_router
 from .schemas.common import ERROR_RESPONSES, ErrorDetail, ErrorResponse
 
 
-app = FastAPI(responses=ERROR_RESPONSES)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    with SesionLocal() as bd:
+        bootstrap_admin(bd, configuracion_auth)
+    yield
+
+
+app = FastAPI(responses=ERROR_RESPONSES, lifespan=lifespan)
+
+if configuracion_auth.cors_origens:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(configuracion_auth.cors_origens),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
 
 
 def _envelope(code: str, message: str, details: list[str]) -> dict:
@@ -20,9 +45,13 @@ def _envelope(code: str, message: str, details: list[str]) -> dict:
 
 @app.exception_handler(ApiError)
 async def controlar_api_error(request: Request, exc: ApiError):
+    headers = {}
+    if isinstance(exc, UnauthorizedError):
+        headers["WWW-Authenticate"] = 'Bearer realm="minimarket-api"'
     return JSONResponse(
         status_code=exc.status_code,
         content=_envelope(exc.code, exc.message, exc.details),
+        headers=headers,
     )
 
 
@@ -51,6 +80,8 @@ async def controlar_integrity_error(request: Request, exc: IntegrityError):
     )
 
 
+app.include_router(auth_router)
+app.include_router(usuarios_router)
 app.include_router(venta_ruta.router)
 app.include_router(categorias_ruta.router)
 app.include_router(productos_ruta.router)
