@@ -29,13 +29,19 @@ def _a_utc(valor: datetime | None) -> datetime | None:
     return valor.astimezone(timezone.utc)
 
 
+def _confirmar(bd: Session, commit: bool) -> None:
+    if commit:
+        bd.commit()
+
+
 class UsuarioRepositorio:
-    def crear(self, bd: Session, usuario: Usuario) -> Usuario:
+    def crear(self, bd: Session, usuario: Usuario, *, commit: bool = True) -> Usuario:
         usuario_bd = self._a_bd(usuario)
         try:
             bd.add(usuario_bd)
-            bd.commit()
-            bd.refresh(usuario_bd)
+            _confirmar(bd, commit)
+            if commit:
+                bd.refresh(usuario_bd)
         except IntegrityError as exc:
             bd.rollback()
             if _es_email_duplicado(exc):
@@ -65,7 +71,9 @@ class UsuarioRepositorio:
         usuarios_bd = consulta.order_by(UsuarioBD.email).all()
         return [self._a_entidad(usuario) for usuario in usuarios_bd]
 
-    def actualizar(self, bd: Session, id_usuario: str, usuario: Usuario) -> Usuario:
+    def actualizar(
+        self, bd: Session, id_usuario: str, usuario: Usuario, *, commit: bool = True
+    ) -> Usuario:
         usuario_bd = (
             bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
         )
@@ -81,8 +89,9 @@ class UsuarioRepositorio:
         usuario_bd.bloqueado_hasta = _a_utc(usuario.bloqueado_hasta)
 
         try:
-            bd.commit()
-            bd.refresh(usuario_bd)
+            _confirmar(bd, commit)
+            if commit:
+                bd.refresh(usuario_bd)
         except IntegrityError as exc:
             bd.rollback()
             if _es_email_duplicado(exc):
@@ -96,6 +105,8 @@ class UsuarioRepositorio:
         id_usuario: str,
         intentos_fallidos: int,
         bloqueado_hasta: datetime | None = None,
+        *,
+        commit: bool = True,
     ) -> Usuario:
         usuario_bd = (
             bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
@@ -104,14 +115,19 @@ class UsuarioRepositorio:
             raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
         usuario_bd.intentos_fallidos = intentos_fallidos
         usuario_bd.bloqueado_hasta = _a_utc(bloqueado_hasta)
-        bd.commit()
-        bd.refresh(usuario_bd)
+        _confirmar(bd, commit)
+        if commit:
+            bd.refresh(usuario_bd)
         return self._a_entidad(usuario_bd)
 
-    def restablecer_intentos(self, bd: Session, id_usuario: str) -> Usuario:
-        return self.registrar_intento_fallido(bd, id_usuario, 0, None)
+    def restablecer_intentos(
+        self, bd: Session, id_usuario: str, *, commit: bool = True
+    ) -> Usuario:
+        return self.registrar_intento_fallido(bd, id_usuario, 0, None, commit=commit)
 
-    def activar(self, bd: Session, id_usuario: str) -> Usuario:
+    def activar(
+        self, bd: Session, id_usuario: str, *, commit: bool = True
+    ) -> Usuario:
         usuario_bd = (
             bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
         )
@@ -120,30 +136,37 @@ class UsuarioRepositorio:
         usuario_bd.activo = True
         usuario_bd.intentos_fallidos = 0
         usuario_bd.bloqueado_hasta = None
-        bd.commit()
-        bd.refresh(usuario_bd)
+        _confirmar(bd, commit)
+        if commit:
+            bd.refresh(usuario_bd)
         return self._a_entidad(usuario_bd)
 
-    def desactivar(self, bd: Session, id_usuario: str) -> Usuario:
+    def desactivar(
+        self, bd: Session, id_usuario: str, *, commit: bool = True
+    ) -> Usuario:
         usuario_bd = (
             bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
         )
         if usuario_bd is None:
             raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
         usuario_bd.activo = False
-        bd.commit()
-        bd.refresh(usuario_bd)
+        _confirmar(bd, commit)
+        if commit:
+            bd.refresh(usuario_bd)
         return self._a_entidad(usuario_bd)
 
-    def incrementar_token_version(self, bd: Session, id_usuario: str) -> Usuario:
+    def incrementar_token_version(
+        self, bd: Session, id_usuario: str, *, commit: bool = True
+    ) -> Usuario:
         usuario_bd = (
             bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).first()
         )
         if usuario_bd is None:
             raise ResourceNotFoundError("No existe un usuario con el ID solicitado")
         usuario_bd.token_version = UsuarioBD.token_version + 1
-        bd.commit()
-        bd.refresh(usuario_bd)
+        _confirmar(bd, commit)
+        if commit:
+            bd.refresh(usuario_bd)
         return self._a_entidad(usuario_bd)
 
     @staticmethod

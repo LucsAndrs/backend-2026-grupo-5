@@ -3,8 +3,7 @@
 from sqlalchemy.orm import Session
 
 from .configuracion_autenticacion import ConfiguracionAuth
-from .domain.usuario import Usuario, normalizar_email
-from .excepciones import ConflictError
+from .domain.usuario import EmailDuplicadoError, Usuario, normalizar_email
 from .repositories.usuario_repositorio import UsuarioRepositorio
 from .seguridad_passwords import ServicioPasswords
 
@@ -36,6 +35,5 @@ def bootstrap_admin(
     )
     try:
         return repo.crear(bd, admin)
-    except ConflictError:
-        # Otra instancia pudo crear el mismo email en paralelo.
+    except EmailDuplicadoError:
         return None

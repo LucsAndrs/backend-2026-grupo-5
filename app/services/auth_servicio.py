@@ -192,8 +192,17 @@ class ServicioAuth:
             )
 
     def logout_todos(self, bd: Session, id_usuario: str) -> None:
-        self._refresh_repo.revocar_usuario(bd, id_usuario, self._ahora())
-        self._usuarios.incrementar_token_version(bd, id_usuario)
+        try:
+            self._refresh_repo.revocar_usuario(
+                bd, id_usuario, self._ahora(), commit=False
+            )
+            self._usuarios.incrementar_token_version(
+                bd, id_usuario, commit=False
+            )
+            bd.commit()
+        except Exception:
+            bd.rollback()
+            raise
 
     def listar_usuarios(self, bd: Session) -> list[Usuario]:
         return self._usuarios.listar(bd)
@@ -209,10 +218,19 @@ class ServicioAuth:
     ) -> Usuario:
         if id_usuario == id_admin_actual:
             raise ForbiddenError("Un administrador no puede desactivarse a sí mismo")
-        actualizado = self._usuarios.desactivar(bd, id_usuario)
-        self._refresh_repo.revocar_usuario(bd, id_usuario, self._ahora())
-        self._usuarios.incrementar_token_version(bd, id_usuario)
-        return actualizado
+        try:
+            actualizado = self._usuarios.desactivar(bd, id_usuario, commit=False)
+            self._refresh_repo.revocar_usuario(
+                bd, id_usuario, self._ahora(), commit=False
+            )
+            self._usuarios.incrementar_token_version(
+                bd, id_usuario, commit=False
+            )
+            bd.commit()
+        except Exception:
+            bd.rollback()
+            raise
+        return self._usuarios.obtener_por_id(bd, id_usuario) or actualizado
 
     def verificar_admin(self, usuario: Usuario) -> None:
         if not usuario.es_admin:

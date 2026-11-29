@@ -21,7 +21,7 @@ from app.dependencias_autenticacion import (  # noqa: E402
     usuario_actual,
 )
 from app.domain.refresh_token import hash_refresh_token  # noqa: E402
-from app.domain.usuario import Usuario  # noqa: E402
+from app.domain.usuario import EmailDuplicadoError, Usuario  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import (  # noqa: E402,F401
     categoria_modelos,
@@ -449,3 +449,168 @@ def test_bootstrap_admin_y_cors(cliente):
         },
     )
     assert "access-control-allow-origin" not in rechazado.headers
+
+
+def test_openapi_expone_bearer_y_autoriza(cliente):
+    c, _, _ = cliente
+    esquema = c.get("/openapi.json").json()
+    assert (
+        esquema["components"]["securitySchemes"]["BearerAuth"]["scheme"] == "bearer"
+    )
+    assert esquema["paths"]["/auth/me"]["get"]["security"] == [
+        {"BearerAuth": []}
+    ]
+    assert "security" not in esquema["paths"]["/auth/login"]["post"]
+
+
+def test_refresh_valida_origen(cliente):
+    registrar_y_activar(cliente)
+    c, _, _ = cliente
+    token = login(cliente).cookies.get("refresh_token")
+    rechazado = c.post(
+        "/auth/refresh",
+        headers={
+            "Origin": "http://malicioso.test",
+            "Cookie": f"refresh_token={token}",
+        },
+    )
+    assert rechazado.status_code == 403
+    assert rechazado.json()["error"]["code"] == "FORBIDDEN"
+    permitido = c.post(
+        "/auth/refresh",
+        headers={
+            "Origin": "http://frontend.test",
+            "Cookie": f"refresh_token={token}",
+        },
+    )
+    assert permitido.status_code == 200
+
+
+def test_logout_valida_origen(cliente):
+    registrar_y_activar(cliente)
+    c, _, _ = cliente
+    token = login(cliente).cookies.get("refresh_token")
+    rechazado = c.post(
+        "/auth/logout",
+        headers={
+            "Origin": "http://malicioso.test",
+            "Cookie": f"refresh_token={token}",
+        },
+    )
+    assert rechazado.status_code == 403
+    permitido = c.post(
+        "/auth/logout",
+        headers={
+            "Origin": "http://frontend.test",
+            "Cookie": f"refresh_token={token}",
+        },
+    )
+    assert permitido.status_code == 200
+
+
+def test_logout_todos_no_parcial_si_falla_version(cliente, monkeypatch):
+    id_usuario = registrar_y_activar(cliente)
+    _, bd, servicio = cliente
+    login(cliente)
+
+    def fallar(*args, **kwargs):
+        raise RuntimeError("fallo simulado")
+
+    monkeypatch.setattr(servicio._usuarios, "incrementar_token_version", fallar)
+    with pytest.raises(RuntimeError):
+        servicio.logout_todos(bd, id_usuario)
+
+    assert (
+        bd.query(RefreshTokenBD)
+        .filter(
+            RefreshTokenBD.id_usuario == id_usuario,
+            RefreshTokenBD.fecha_revocacion.is_(None),
+        )
+        .count()
+        == 1
+    )
+    assert (
+        bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).one().token_version
+        == 0
+    )
+
+
+def test_desactivar_usuario_no_parcial_si_falla_revocacion(cliente, monkeypatch):
+    id_usuario = registrar_y_activar(cliente)
+    _, bd, servicio = cliente
+    login(cliente)
+
+    def fallar(*args, **kwargs):
+        raise RuntimeError("fallo simulado")
+
+    monkeypatch.setattr(servicio._refresh_repo, "revocar_usuario", fallar)
+    with pytest.raises(RuntimeError):
+        servicio.desactivar_usuario(bd, id_usuario, "otro-admin")
+
+    usuario = bd.query(UsuarioBD).filter(UsuarioBD.id_usuario == id_usuario).one()
+    assert usuario.activo is True
+    assert usuario.token_version == 0
+    assert (
+        bd.query(RefreshTokenBD)
+        .filter(
+            RefreshTokenBD.id_usuario == id_usuario,
+            RefreshTokenBD.fecha_revocacion.is_(None),
+        )
+        .count()
+        == 1
+    )
+
+
+def test_listar_usuarios_expone_fecha_bloqueo(cliente):
+    registrar_y_activar(cliente)
+    c, bd, _ = cliente
+    for _ in range(5):
+        assert login(cliente, password="Incorrecta123!").status_code == 401
+
+    admin = Usuario(
+        email="admin-listado@ejemplo.cl",
+        password_hash="hash",
+        activo=True,
+        es_admin=True,
+    )
+    bd.add(
+        UsuarioBD(
+            id_usuario=admin.id_usuario,
+            email=admin.email,
+            password_hash=admin.password_hash,
+            activo=True,
+            es_admin=True,
+            token_version=0,
+            intentos_fallidos=0,
+        )
+    )
+    bd.commit()
+    token_admin = ServicioJWT(CONFIGURACION).crear_access_token(
+        admin.id_usuario, 0
+    )
+
+    respuesta = c.get("/usuarios", headers=bearer(token_admin))
+    assert respuesta.status_code == 200
+    encontrado = next(u for u in respuesta.json() if u["email"] == EMAIL)
+    assert encontrado["fecha_bloqueo"] is not None
+
+
+def test_bootstrap_admin_acepta_carrera_de_email(cliente):
+    from app.bootstrap_admin import bootstrap_admin
+
+    _, bd, _ = cliente
+    config = ConfiguracionAuth(
+        jwt_secret=CONFIGURACION.jwt_secret,
+        admin_email="AdminCarrera@Ejemplo.cl",
+        admin_password="ContrasenaAdmin123!",
+        cookie_secure=False,
+    )
+
+    class RepoColision(UsuarioRepositorio):
+        def obtener_por_email(self, bd, email):
+            return None
+
+        def crear(self, bd, usuario, *, commit=True):
+            raise EmailDuplicadoError("email duplicado en carrera")
+
+    assert bootstrap_admin(bd, config, repositorio=RepoColision()) is None

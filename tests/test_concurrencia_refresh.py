@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import secrets
 import threading
+import uuid
 
 os.environ.setdefault("JWT_SECRET", "secreto-de-prueba-con-al-menos-32-caracteres")
 os.environ.setdefault("COOKIE_SECURE", "false")
@@ -38,7 +39,7 @@ from app.repositories.usuario_repositorio import UsuarioRepositorio  # noqa: E40
 from app.services.auth_servicio import ServicioAuth  # noqa: E402
 
 URL_PG = os.getenv("TEST_POSTGRES_URL")
-ESQUEMA = "test_concurrencia_refresh"
+ESQUEMA_BASE = "test_concurrencia_refresh"
 NUM_SOLICITUDES = 4
 
 pytestmark = pytest.mark.skipif(
@@ -52,20 +53,20 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture()
 def bd_postgres():
+    esquema = f"{ESQUEMA_BASE}_{uuid.uuid4().hex}"
     motor = create_engine(URL_PG)
-    # Un esquema propio evita tocar las tablas de desarrollo.
     with motor.begin() as conexion:
-        conexion.execute(text(f"DROP SCHEMA IF EXISTS {ESQUEMA} CASCADE"))
-        conexion.execute(text(f"CREATE SCHEMA {ESQUEMA}"))
+        conexion.execute(text(f'DROP SCHEMA IF EXISTS "{esquema}" CASCADE'))
+        conexion.execute(text(f'CREATE SCHEMA "{esquema}"'))
 
-    motor_mapeado = motor.execution_options(schema_translate_map={None: ESQUEMA})
+    motor_mapeado = motor.execution_options(schema_translate_map={None: esquema})
     Base.metadata.create_all(bind=motor_mapeado)
     Sesion = sessionmaker(autocommit=False, autoflush=False, bind=motor_mapeado)
     try:
         yield motor_mapeado, Sesion
     finally:
         with motor.begin() as conexion:
-            conexion.execute(text(f"DROP SCHEMA IF EXISTS {ESQUEMA} CASCADE"))
+            conexion.execute(text(f'DROP SCHEMA IF EXISTS "{esquema}" CASCADE'))
         motor.dispose()
 
 

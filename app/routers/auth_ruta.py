@@ -9,7 +9,7 @@ from ..dependencias_autenticacion import (
     usuario_actual,
 )
 from ..domain.usuario import Usuario
-from ..excepciones import UnauthorizedError
+from ..excepciones import ForbiddenError, UnauthorizedError
 from ..schemas.auth_schemas import (
     LoginRequest,
     MensajeResponse,
@@ -43,6 +43,14 @@ def _obtener_refresh_cookie(request: Request) -> str:
     if not token:
         raise UnauthorizedError("No hay refresh token")
     return token
+
+
+def _validar_origen(request: Request, configuracion: ConfiguracionAuth) -> None:
+    origen = request.headers.get("origin")
+    if not origen or not configuracion.cors_origens:
+        return
+    if origen.rstrip("/") not in configuracion.cors_origens:
+        raise ForbiddenError("Origen no permitido para esta operación")
 
 
 @router.post(
@@ -91,6 +99,7 @@ def refresh(
     servicio: ServicioAuth = Depends(obtener_servicio_auth),
     configuracion: ConfiguracionAuth = Depends(obtener_configuracion_auth),
 ) -> TokenResponse:
+    _validar_origen(request, configuracion)
     token = _obtener_refresh_cookie(request)
     _, access_token, nuevo = servicio.refresh(bd, token)
     _establecer_cookie_refresh(response, nuevo.token, configuracion)
@@ -106,7 +115,9 @@ def logout(
     response: Response,
     bd: Session = Depends(obtener_bd),
     servicio: ServicioAuth = Depends(obtener_servicio_auth),
+    configuracion: ConfiguracionAuth = Depends(obtener_configuracion_auth),
 ) -> MensajeResponse:
+    _validar_origen(request, configuracion)
     token = request.cookies.get("refresh_token")
     if token:
         servicio.logout(bd, token)
@@ -121,7 +132,9 @@ def logout_todos(
     bd: Session = Depends(obtener_bd),
     servicio: ServicioAuth = Depends(obtener_servicio_auth),
     usuario: Usuario = Depends(usuario_actual),
+    configuracion: ConfiguracionAuth = Depends(obtener_configuracion_auth),
 ) -> MensajeResponse:
+    _validar_origen(request, configuracion)
     servicio.logout_todos(bd, usuario.id_usuario)
     response.delete_cookie("refresh_token", path=RUTA_COOKIE_REFRESH)
     return MensajeResponse(mensaje="Se cerraron todas las sesiones")

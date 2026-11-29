@@ -90,7 +90,7 @@ ADMIN_PASSWORD=
 | `CORS_ORIGINS` | Orígenes permitidos separados por coma. No se admite `*` con credenciales. |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Admin inicial idempotente. Se crea solo si el email no existe; nunca eleva una cuenta normal. |
 
-Notas: sin `DATABASE_URL`, `app.base_datos` usa `sqlite:///./minimarket.db`; Alembic sí requiere `DATABASE_URL`; `.env` está en `.gitignore`. Nunca publiques `JWT_SECRET`, `ADMIN_PASSWORD` ni contraseñas en el repositorio.
+Notas: sin `DATABASE_URL`, `app.base_datos` usa `sqlite:///./minimarket.db`; Alembic sí requiere `DATABASE_URL`. `.env` y `.env.*` están en `.gitignore`, excepto `.env.example`. Nunca publiques `JWT_SECRET`, `ADMIN_PASSWORD` ni contraseñas en el repositorio.
 
 ### Autenticación y autorización
 
@@ -102,6 +102,8 @@ Notas: sin `DATABASE_URL`, `app.base_datos` usa `sqlite:///./minimarket.db`; Ale
 - Access token JWT HS256 con claims `sub`, `type=access`, `ver`, `iat`, `exp`, `jti`. El dependency verifica `activo` y que `ver` coincida con `token_version`; al desactivar o hacer logout global se incrementa `ver` y los tokens antiguos dejan de servir (401).
 - Refresh token opaco (`secrets.token_urlsafe(32)`); solo se guarda SHA-256. Cookie `HttpOnly; SameSite=Strict; Path=/auth; Max-Age` y `Secure` según `COOKIE_SECURE`. La rotación es atómica; reutilizar un token revocado revoca toda su familia.
 - Errores con envelope uniforme `{"error": {"code", "message", "details"}}`. Las respuestas 401 incluyen `WWW-Authenticate: Bearer`.
+- Swagger muestra el esquema `BearerAuth`; el botón **Authorize** permite enviar el access token sin cambiar el sobre de errores.
+- Las operaciones que consumen la cookie refresh (`/auth/refresh`, `/auth/logout` y `/auth/logout-todos`) validan el encabezado `Origin` contra `CORS_ORIGINS` cuando el cliente lo envía.
 
 | Endpoint | Método | Descripción |
 | --- | --- | --- |
@@ -307,7 +309,7 @@ Hay una colección `.http` con 9 casos de negocio más el login de autenticació
 - Evidencia y explicación del aislamiento: `tests/EVIDENCIA.md`
 - Ejecución automatizada sobre SQLite temporal: `tests/ejecutar_pruebas.sh`
 - Suite `pytest`: `tests/test_autenticacion.py` (rotación, expiración, reutilización, logout, secuencial de perdedores, reglas admin, bootstrap/CORS) y `tests/test_persistencia_autenticacion.py`.
-- Concurrencia real: `tests/test_concurrencia_refresh.py` usa hilos, sesiones independientes y barreras en el punto crítico; se omite si no hay `TEST_POSTGRES_URL`. SQLite no demuestra el bloqueo de filas de PostgreSQL, por eso la prueba secuencial de `test_autenticacion.py` no se presenta como prueba concurrente.
+- Concurrencia real: `tests/test_concurrencia_refresh.py` usa hilos, sesiones independientes, barreras en el punto crítico y un esquema PostgreSQL único por ejecución; se omite si no hay `TEST_POSTGRES_URL`. SQLite no demuestra el bloqueo de filas de PostgreSQL, por eso la prueba secuencial de `test_autenticacion.py` no se presenta como prueba concurrente.
 
 ```bash
 # Suite pytest (SQLite en memoria, sin tocar la BD de desarrollo)

@@ -1,4 +1,5 @@
-from fastapi import Depends, Header
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from .base_datos import obtener_bd
@@ -10,6 +11,7 @@ from .services.auth_servicio import ServicioAuth
 
 configuracion_auth = cargar_configuracion_auth()
 servicio_auth = ServicioAuth(configuracion_auth)
+bearer = HTTPBearer(auto_error=False, scheme_name="BearerAuth")
 
 
 def obtener_configuracion_auth() -> ConfiguracionAuth:
@@ -20,21 +22,24 @@ def obtener_servicio_auth() -> ServicioAuth:
     return servicio_auth
 
 
-def _extraer_bearer(authorization: str | None) -> str:
-    if not authorization:
+def _extraer_bearer(
+    credenciales: HTTPAuthorizationCredentials | None,
+) -> str:
+    if (
+        credenciales is None
+        or credenciales.scheme.lower() != "bearer"
+        or not credenciales.credentials
+    ):
         raise UnauthorizedError("Se requiere un token Bearer")
-    partes = authorization.split()
-    if len(partes) != 2 or partes[0].lower() != "bearer" or not partes[1]:
-        raise UnauthorizedError("Se requiere un token Bearer")
-    return partes[1]
+    return credenciales.credentials
 
 
 def usuario_actual(
-    authorization: str | None = Header(default=None),
+    credenciales: HTTPAuthorizationCredentials | None = Depends(bearer),
     bd: Session = Depends(obtener_bd),
     servicio: ServicioAuth = Depends(obtener_servicio_auth),
 ) -> Usuario:
-    token = _extraer_bearer(authorization)
+    token = _extraer_bearer(credenciales)
     usuario, _ = servicio.usuario_actual(bd, token)
     return usuario
 

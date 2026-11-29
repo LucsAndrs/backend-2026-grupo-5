@@ -35,7 +35,13 @@ class MensajeResponse(BaseModel):
 
 
 class UsuarioActivoResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
     id_usuario: str
     email: EmailStr
     activo: bool
-    fecha_bloqueo: datetime | None = None
+    fecha_bloqueo: datetime | None = Field(
+        default=None,
+        validation_alias="bloqueado_hasta",
+        serialization_alias="fecha_bloqueo",
+    )

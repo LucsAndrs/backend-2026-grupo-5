@@ -33,13 +33,21 @@ def _ahora_utc() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _confirmar(bd: Session, commit: bool) -> None:
+    if commit:
+        bd.commit()
+
+
 class RefreshTokenRepositorio:
-    def crear(self, bd: Session, token: RefreshToken) -> RefreshToken:
+    def crear(
+        self, bd: Session, token: RefreshToken, *, commit: bool = True
+    ) -> RefreshToken:
         token_bd = self._a_bd(token)
         try:
             bd.add(token_bd)
-            bd.commit()
-            bd.refresh(token_bd)
+            _confirmar(bd, commit)
+            if commit:
+                bd.refresh(token_bd)
         except IntegrityError as exc:
             bd.rollback()
             if _es_token_hash_duplicado(exc):
@@ -55,7 +63,9 @@ class RefreshTokenRepositorio:
         )
         return self._a_entidad(token_bd) if token_bd else None
 
-    def actualizar(self, bd: Session, token: RefreshToken) -> RefreshToken:
+    def actualizar(
+        self, bd: Session, token: RefreshToken, *, commit: bool = True
+    ) -> RefreshToken:
         token_bd = (
             bd.query(RefreshTokenBD)
             .filter(RefreshTokenBD.id_refresh_token == token.id_refresh_token)
@@ -71,8 +81,9 @@ class RefreshTokenRepositorio:
         token_bd.fecha_revocacion = _a_utc(token.fecha_revocacion)
 
         try:
-            bd.commit()
-            bd.refresh(token_bd)
+            _confirmar(bd, commit)
+            if commit:
+                bd.refresh(token_bd)
         except IntegrityError as exc:
             bd.rollback()
             if _es_token_hash_duplicado(exc):
@@ -86,6 +97,8 @@ class RefreshTokenRepositorio:
         token_hash_anterior: str,
         token_nuevo: RefreshToken,
         ahora: datetime | None = None,
+        *,
+        commit: bool = True,
     ) -> RefreshToken | None:
         """Reclama atómicamente el token anterior e inserta el nuevo.
 
@@ -130,8 +143,9 @@ class RefreshTokenRepositorio:
 
         try:
             bd.add(token_bd)
-            bd.commit()
-            bd.refresh(token_bd)
+            _confirmar(bd, commit)
+            if commit:
+                bd.refresh(token_bd)
         except IntegrityError as exc:
             bd.rollback()
             if _es_token_hash_duplicado(exc):
@@ -145,6 +159,8 @@ class RefreshTokenRepositorio:
         id_familia: str,
         token_hash: str,
         ahora: datetime | None = None,
+        *,
+        commit: bool = True,
     ) -> bool:
         """Revoca toda la familia solo si el token ya estaba revocado.
 
@@ -176,11 +192,16 @@ class RefreshTokenRepositorio:
                 synchronize_session=False,
             )
         )
-        bd.commit()
+        _confirmar(bd, commit)
         return True
 
     def revocar_familia(
-        self, bd: Session, id_familia: str, ahora: datetime | None = None
+        self,
+        bd: Session,
+        id_familia: str,
+        ahora: datetime | None = None,
+        *,
+        commit: bool = True,
     ) -> int:
         momento = _a_utc(ahora) if ahora is not None else _ahora_utc()
         cantidad = (
@@ -194,11 +215,16 @@ class RefreshTokenRepositorio:
                 synchronize_session=False,
             )
         )
-        bd.commit()
+        _confirmar(bd, commit)
         return cantidad
 
     def revocar_usuario(
-        self, bd: Session, id_usuario: str, ahora: datetime | None = None
+        self,
+        bd: Session,
+        id_usuario: str,
+        ahora: datetime | None = None,
+        *,
+        commit: bool = True,
     ) -> int:
         momento = _a_utc(ahora) if ahora is not None else _ahora_utc()
         cantidad = (
@@ -212,7 +238,7 @@ class RefreshTokenRepositorio:
                 synchronize_session=False,
             )
         )
-        bd.commit()
+        _confirmar(bd, commit)
         return cantidad
 
     @staticmethod
