@@ -1,8 +1,6 @@
 """Fixtures compartidos. Nunca usa las credenciales ni la BD de desarrollo."""
 import os
 
-# Los módulos existentes importan app durante la recolección de pytest.
-# Configurar el proceso de pruebas ANTES de importar app.
 os.environ.update(DATABASE_URL="sqlite://", JWT_SECRET="solo-pruebas-no-produccion-32-caracteres", ACCESS_TOKEN_MINUTOS="15", REFRESH_TOKEN_DIAS="7", COOKIE_SECURE="false", CORS_ORIGINS="http://frontend.test")
 os.environ.pop("ADMIN_EMAIL", None)
 os.environ.pop("ADMIN_PASSWORD", None)
@@ -71,7 +69,6 @@ def cliente_api(sesion_prueba, config_prueba, monkeypatch):
     def override_bd():
         with sesion_prueba() as session:
             yield session
-    # El lifespan llama directamente a SesionLocal: aislarlo también.
     monkeypatch.setattr(principal, "SesionLocal", sesion_prueba)
     monkeypatch.setattr(principal, "configuracion_auth", config_prueba)
     app = principal.app
